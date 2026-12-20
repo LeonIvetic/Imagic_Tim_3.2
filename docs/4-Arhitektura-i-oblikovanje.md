@@ -154,15 +154,46 @@ Korisnik–mapa i post–slika su obična pridruživanja jer podmapa već pripad
 Smjer je strelicom označen samo na vezama s jasnim jednosmjernim pristupom. Na ostalim vezama nije označen jer, prema prezentaciji 6 sa predavanja: „izostanak strelice ne znači nužno obostranu navigabilnost". 
 
 
+
 ## 4.4 Ponašanje tijekom izvođenja
 
 ### 4.4.1 Reprezentativni UML sekvencijski dijagram
 
-[Dopuniti.]
+**Sekvencijski dijagram:**
+
+
+**Primjena filtra i spremanje rezultata (F-004)**
+
+![Sekvencijski dijagram](sekvencijski-dijagram.png)
+
+**PlantUML izvor:** [sekvencijski-dijagram.puml](sekvencijski-dijagram.puml)
+
+**Referenca na kod:** `ImageViewer.jsx`, `DataProvider.jsx`, `workspace.py`, `filters.py`, `storage.py`.
+
+Sekvencijski dijagram prikazuje postupak primjene jednog ili više filtara na sliku, privremenog pregleda rezultata i trajnog spremanja obrađene slike. Poslužitelj provjerava vlasništvo nad slikom i vrijeme njezine posljednje izmjene te redom primjenjuje odabrane filtre.
+
+Privremeni pregled ne mijenja izvornu datoteku. Korisnik može spremiti rezultat kao novu sliku ili prepisati izvornik. Prilikom spremanja sustav pohranjuje obrađenu datoteku na disk te dodaje ili ažurira odgovarajući zapis u bazi podataka. U slučaju neuspješne transakcije provodi se rollback i briše novostvorena datoteka.
+
 
 ### 4.4.2 Reprezentativni UML dijagram stanja
 
-[Dopuniti.]
+
+**Životni ciklus obrade slike (F-004)**
+
+![Dijagram stanja](dijagram-stanja.png)
+
+**PlantUML izvor:** [dijagram-stanja.puml](dijagram-stanja.puml)
+
+**Referenca na kod:** `ImageViewer.jsx`.
+
+Dijagram stanja prikazuje promjene stanja korisničkog sučelja tijekom obrade slike. Razlikuju se četiri osnovna stanja: prikaz slike, obrada slike, privremeni pregled i spremanje slike.
+
+Nakon otvaranja slike korisnik može primijeniti jedan ili više filtara, pregledati rezultat, poništiti posljednji primijenjeni filtar ili odbaciti sve promjene.
+
+Rezultat se može spremiti kao nova slika ili prepisivanjem izvornika. Nakon uspješnog spremanja sustav prelazi u stanje prikaza slike, dok se u slučaju pogreške pri spremanju zadržava privremeni pregled.
+
+Zatvaranjem prikaza slike završava životni ciklus obrade.
+
 
 ## 4.5 Zapisi arhitekturnih odluka
 
