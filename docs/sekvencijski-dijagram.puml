@@ -1,0 +1,204 @@
+@startuml sekvencijski-dijagram
+
+title Primjena filtra i spremanje rezultata (F-004)
+
+actor Korisnik
+participant "ImageViewer\n(React)" as UI
+participant "DataProvider\n(useData)" as DP
+
+box "Backend (FastAPI)"
+    participant "workspace.py\nfilter_image()" as API
+    participant "filters.py" as F
+    participant "storage.py" as S
+end box
+
+database "PostgreSQL" as DB
+collections "UPLOAD_DIR\n(disk)" as Disk
+
+== Privremeni pregled ==
+
+loop Za svaki dodani filtar
+
+    Korisnik -> UI : Odaberi i primijeni filtar
+    UI -> DP : previewFilters(id, request)
+
+    note right of UI
+        filters = prethodni filtri + novi filtar
+        source_updated_at = updated_at slike
+        u trenutku prvog pregleda
+    end note
+
+    DP -> API : POST /api/images/{id}/filters\n(action = preview)
+    activate API
+
+    API -> DB : own_image(lock=False)
+    DB --> API : Rezultat upita
+
+    break Slika ne postoji ili je tuđa
+        API --> DP : HTTP 404
+        DP --> UI : Pogreška
+    end
+
+    break updated_at != source_updated_at
+        API --> DP : HTTP 409
+        DP --> UI : Pogreška
+    end
+
+    API -> S : absolute(file_path)
+    S --> API : Apsolutna putanja
+
+    API -> F : render_filters(path, filters, preview=True)
+    activate F
+
+    F -> Disk : Učitaj izvornu datoteku
+
+    loop Za svaki filtar iz zahtjeva
+        F -> F : apply_filter(image, name)
+    end
+
+    F --> API : Bajtovi obrađene slike
+    deactivate F
+
+    API --> DP : HTTP 200 - slika
+    deactivate API
+
+    DP --> UI : Blob
+    UI -> UI : Ažuriraj draft
+    UI --> Korisnik : Prikaži privremeni rezultat
+
+end
+
+== Spremanje rezultata ==
+
+alt Spremanje kao nova slika
+
+    Korisnik -> UI : Unesi naziv i potvrdi spremanje
+    UI -> DP : saveFilters(id, request s action=copy i name)
+
+else Prepisivanje izvornika
+
+    Korisnik -> UI : Potvrdi prepisivanje
+    UI -> DP : saveFilters(id, request s action=overwrite)
+
+end
+
+DP -> API : POST /api/images/{id}/filters\n(action = copy ili overwrite)
+activate API
+
+API -> DB : own_image(lock=True)
+DB --> API : Rezultat upita
+
+note over API, DB
+    Redak pronađene slike zaključan je
+    do završetka transakcije.
+    Provjerava se vlasništvo i source_updated_at.
+end note
+
+API -> S : absolute(file_path)
+S --> API : Apsolutna putanja
+
+API -> F : render_filters(path, filters, preview=False)
+activate F
+
+F -> Disk : Učitaj izvornu datoteku
+
+loop Za svaki filtar iz zahtjeva
+    F -> F : apply_filter(image, name)
+end
+
+F --> API : Bajtovi obrađene slike
+deactivate F
+
+break Rezultat veći od 10 MB
+    API --> DP : HTTP 413
+    DP --> UI : Pogreška
+end
+
+alt action = copy
+
+    API -> DB : Dohvati mapu izvorne slike
+    DB --> API : Folder
+
+    API -> API : store_image()
+
+    API -> S : detect_format(result)
+    S --> API : Format slike
+
+    API -> DB : Provjeri dostupnost naziva
+
+    API -> S : save(result, format)
+    S -> Disk : Zapiši novu datoteku
+    S --> API : Relativna putanja
+
+    API -> DB : INSERT image_files
+
+else action = overwrite
+
+    API -> S : save(result, image.format)
+    S -> Disk : Zapiši novu datoteku
+    S --> API : Nova relativna putanja
+
+    API -> API : Ažuriraj file_path, size_bytes\ni updated_at = now()
+
+end
+
+API -> DB : commit()
+
+alt Uspješan commit
+
+    DB --> API : Uspjeh
+
+    opt action = overwrite
+        API -> S : delete(stari file_path)
+        S -> Disk : Obriši staru datoteku
+    end
+
+    API -> DB : refresh(image)
+    DB --> API : ImageFile
+
+    API --> DP : HTTP 200 - ImageOut
+
+else Neuspješan commit
+
+    DB --> API : Pogreška
+    API -> DB : rollback()
+    API -> S : delete(nova putanja)
+    S -> Disk : Obriši novu datoteku
+    API --> DP : HTTP 409 / 500
+
+    note right of API
+        409: IntegrityError kod kopiranja
+        500: ostale neobrađene pogreške
+    end note
+
+end
+
+deactivate API
+
+alt HTTP 200
+
+    DP -> DP : Povećaj version
+    DP --> UI : Podaci spremljene slike
+
+    UI -> UI : draft = null
+
+    opt action = copy
+        UI -> UI : navigate("/slika/{novi id}")
+    end
+
+    note over UI, DP
+        Promjena data.version ili imageId
+        pokreće ponovno učitavanje slike:
+        GET /api/images/{id} (podaci)
+        GET /api/images/{id}/preview (slika)
+    end note
+
+    UI --> Korisnik : Prikaži spremljenu sliku
+
+else Pogreška
+
+    DP --> UI : Pogreška (draft ostaje)
+
+end
+
+@enduml

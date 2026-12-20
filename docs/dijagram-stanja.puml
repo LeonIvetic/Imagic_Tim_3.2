@@ -1,0 +1,34 @@
+@startuml dijagram-stanja
+
+title Dijagram stanja obrade slike (F-004)
+
+state "Prikaz slike" as Original
+state "Obrada slike" as Processing
+state "Privremeni pregled" as Preview
+state "Spremanje slike" as Saving
+
+[*] --> Original : Otvaranje slike
+
+Original --> Processing : Primijeni filtar
+
+Processing --> Preview : Uspješna obrada
+Processing --> Original : Pogreška [bez prethodnog pregleda]
+Processing --> Preview : Pogreška [postoji prethodni pregled]
+
+Preview --> Processing : Primijeni dodatni filtar
+
+Preview --> Preview : Poništi filtar [preostali filtri]
+Preview --> Original : Poništi filtar [nema preostalih filtara]
+
+Preview --> Original : Odbaci promjene
+
+Preview --> Saving : Potvrdi spremanje
+
+Saving --> Original : Uspješno spremanje kopije
+Saving --> Original : Uspješno prepisivanje izvornika
+Saving --> Preview : Pogreška pri spremanju
+
+Original --> [*] : Zatvaranje prikaza
+Preview --> [*] : Zatvaranje prikaza
+
+@enduml
